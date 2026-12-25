@@ -382,6 +382,114 @@ func (s *server) nearHandler(w http.ResponseWriter, r *http.Request) {
 	writeRawJSON(w, body, "MISS")
 }
 
+// ---------------------------------------------------------------------------
+// New routes
+// ---------------------------------------------------------------------------
+
+type municipalityName struct {
+	Name   string `json:"Name"`
+	NameAr string `json:"NameAr"`
+}
+
+func writeNotFound(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(http.StatusNotFound)
+	_, _ = w.Write([]byte(`{"error":"Not found","message":"Municipality not found"}`))
+}
+
+// GET /api/municipalities/names
+// Returns every governorate as { "Name", "NameAr" } only.
+func (s *server) namesHandler(w http.ResponseWriter, r *http.Request) {
+	data, ver, err := s.dataCache.get()
+	if err != nil {
+		log.Printf("names loadData error: %v", err)
+		writeError(w)
+		return
+	}
+
+	const key = "muni-names"
+	if body, ok := s.respCache.get(key, ver); ok {
+		writeRawJSON(w, body, "HIT")
+		return
+	}
+
+	names := make([]municipalityName, len(data))
+	for i, m := range data {
+		names[i] = municipalityName{Name: m.Name, NameAr: m.NameAr}
+	}
+
+	body, err := json.Marshal(names)
+	if err != nil {
+		log.Printf("names marshal error: %v", err)
+		writeError(w)
+		return
+	}
+	s.respCache.set(key, body, ver)
+	writeRawJSON(w, body, "MISS")
+}
+
+// GET /api/municipalities/{name}/delegations
+// Returns the unique Delegations.Value strings for the given municipality.
+// {name} is matched (case-insensitive) against Name, NameAr, or Value.
+func (s *server) delegationsHandler(w http.ResponseWriter, r *http.Request) {
+	data, ver, err := s.dataCache.get()
+	if err != nil {
+		log.Printf("delegations loadData error: %v", err)
+		writeError(w)
+		return
+	}
+
+	name := strings.ToLower(strings.TrimSpace(r.PathValue("name")))
+	if name == "" {
+		writeNotFound(w)
+		return
+	}
+
+	// Find the governorate by Name, NameAr or Value (case-insensitive).
+	idx := -1
+	for i := range data {
+		m := data[i]
+		if strings.ToLower(m.Name) == name ||
+			strings.ToLower(m.NameAr) == name ||
+			strings.ToLower(m.Value) == name {
+			idx = i
+			break
+		}
+	}
+	if idx == -1 {
+		writeNotFound(w)
+		return
+	}
+	m := data[idx]
+
+	// Cache key keyed on the governorate's canonical Value so lookups via
+	// English, Arabic, or Value alias all share one entry.
+	key := "muni-delegations:" + strings.ToLower(m.Value)
+	if body, ok := s.respCache.get(key, ver); ok {
+		writeRawJSON(w, body, "HIT")
+		return
+	}
+
+	seen := make(map[string]struct{}, len(m.Delegations))
+	uniq := make([]string, 0, len(m.Delegations))
+	for _, d := range m.Delegations {
+		if _, ok := seen[d.Value]; !ok {
+			seen[d.Value] = struct{}{}
+			uniq = append(uniq, d.Value)
+		}
+	}
+	sort.Strings(uniq)
+
+	body, err := json.Marshal(uniq)
+	if err != nil {
+		log.Printf("delegations marshal error: %v", err)
+		writeError(w)
+		return
+	}
+	s.respCache.set(key, body, ver)
+	writeRawJSON(w, body, "MISS")
+}
+
 func dataFilePath() string {
 	if p := os.Getenv("MUNICIPALITIES_DATA_FILE"); p != "" {
 		return p
@@ -411,6 +519,8 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/municipalities/near", srv.nearHandler)
+	mux.HandleFunc("/api/municipalities/names", srv.namesHandler)
+	mux.HandleFunc("/api/municipalities/{name}/delegations", srv.delegationsHandler)
 	mux.HandleFunc("/api/municipalities", srv.municipalitiesHandler)
 
 	port := os.Getenv("PORT")
