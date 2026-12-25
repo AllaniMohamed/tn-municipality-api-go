@@ -8,6 +8,8 @@ services:
     environment:
       PORT: "8080"
       MUNICIPALITIES_DATA_FILE: /data/tn_municipalities.json
+      RESPONSE_CACHE_TTL_SECONDS: "60"   # set 0 to disable response cache
+      RESPONSE_CACHE_MAX_ENTRIES: "256"
     volumes:
       # Mount the JSON read-only. Edits on the host are picked up on the next
       # request because the server re-reads the file every request.
