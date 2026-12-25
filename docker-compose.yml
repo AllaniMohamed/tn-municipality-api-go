@@ -1,0 +1,21 @@
+services:
+  api:
+    build: .
+    image: tn-municipality-api:local
+    container_name: tn-municipality-api
+    ports:
+      - "8080:8080"
+    environment:
+      PORT: "8080"
+      MUNICIPALITIES_DATA_FILE: /data/tn_municipalities.json
+    volumes:
+      # Mount the JSON read-only. Edits on the host are picked up on the next
+      # request because the server re-reads the file every request.
+      - ./tn_municipalities.json:/data/tn_municipalities.json:ro
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/api/municipalities?postalCode=2058"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 3s
