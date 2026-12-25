@@ -237,8 +237,8 @@ Returns the **unique** `Value` strings of all delegations belonging to a municip
 # By English name / value
 curl http://localhost:8080/api/municipalities/ariana/delegations
 
-# By Arabic name (URL-encoded)
-curl 'http://localhost:8080/api/municipalities/%D8%A3%D8%B1%D9%8A%D8%A7%D9%86%D8%A9/delegations'
+# By Arabic name
+curl 'http://localhost:8080/api/municipalities/أريانة/delegations'
 ```
 
 #### Response
